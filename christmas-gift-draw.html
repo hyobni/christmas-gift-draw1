@@ -6,18 +6,73 @@
 <title>크리스마스 선물 뽑기</title>
 <style>
   * { box-sizing: border-box; margin: 0; padding: 0; }
-  body { font-family: "Pretendard", "Malgun Gothic", sans-serif; min-height: 100vh; background: linear-gradient(#0f2a20, #173d2e); color: #fff; display: flex; justify-content: center; padding: 32px 16px; }
-  main { width: 100%; max-width: 440px; text-align: center; }
-  h1 { font-size: 28px; margin-bottom: 8px; }
-  p { color: #cfe3d8; margin-bottom: 24px; line-height: 1.6; }
-  input { width: 100%; font: inherit; font-size: 16px; padding: 14px; border: 0; border-radius: 12px; margin-bottom: 10px; text-align: center; }
-  button { font: inherit; cursor: pointer; border: 0; border-radius: 12px; width: 100%; padding: 16px; font-size: 17px; font-weight: 700; }
-  .main { background: #d93a3a; color: #fff; margin-top: 8px; }
-  .sub { background: transparent; color: #cfe3d8; border: 1px solid #5c8a75; margin-top: 20px; }
-  .card { background: #fff; color: #173d2e; margin-bottom: 10px; min-height: 64px; }
-  .card.open { background: #ffe9a8; }
-  .card.done { background: #6f9483; color: #e8f2ed; }
-  #error { color: #ffc2c2; min-height: 20px; margin: 4px 0; font-size: 14px; }
+  body { font-family: "Jua", "Pretendard", "Malgun Gothic", sans-serif; min-height: 100vh; background: linear-gradient(#1d2b57, #3a5a8c 70%, #7fa6cf); color: #fff; display: flex; justify-content: center; padding: 28px 16px; overflow-x: hidden; }
+  main { width: 100%; max-width: 460px; text-align: center; position: relative; z-index: 1; }
+  h1 { font-size: 30px; margin-bottom: 10px; text-shadow: 0 3px 0 #c8354a; }
+  p { color: #eaf2ff; margin-bottom: 20px; line-height: 1.6; word-break: keep-all; }
+  input { width: 100%; font: inherit; font-size: 16px; padding: 14px; border: 3px solid #ffc9d2; border-radius: 999px; margin-bottom: 10px; text-align: center; }
+  button { font: inherit; cursor: pointer; border: 0; border-radius: 999px; width: 100%; padding: 16px; font-size: 18px; font-weight: 700; }
+  button:disabled { opacity: .6; cursor: default; }
+  .main { background: #ff5d73; color: #fff; margin-top: 8px; box-shadow: 0 5px 0 #b8324a; }
+  .sub { background: rgba(255,255,255,.15); color: #fff; border: 2px dashed #fff; margin-top: 16px; }
+  .row { display: flex; gap: 8px; margin-bottom: 10px; }
+  .row input { margin-bottom: 0; min-width: 0; }
+  .remove { width: 56px; flex: none; padding: 0; background: #fff; color: #ff5d73; }
+  .add { margin: 0 0 8px; }
+  #error { color: #ffe0e0; min-height: 20px; margin: 4px 0; font-size: 14px; }
+  #progress { display: inline-block; background: rgba(255,255,255,.2); border-radius: 999px; padding: 4px 16px; }
+  .board { display: grid; grid-template-columns: minmax(0, 1fr) 52px minmax(0, 1fr); align-items: center; column-gap: 8px; row-gap: 8px; margin: 18px 0 8px; }
+  .head { font-size: 13px; color: #eaf2ff; align-self: end; word-break: keep-all; }
+  .box { height: 128px; border-radius: 26px; background: #fff; color: #27406e; border: 4px solid #ffc9d2; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 6px; }
+  .box b { font-size: clamp(20px, 6vw, 28px); line-height: 1.3; word-break: break-all; }
+  .box small { font-size: 18px; color: #ff5d73; height: 26px; }
+  .done .win { background: #fff3b8; border-color: #ffc83d; animation: pop .5s; }
+  .stick { height: 6px; position: relative; }
+  .stick i { position: absolute; left: 0; top: 0; height: 6px; width: 0; border-radius: 3px; background: #ff8fa3; }
+  .stick i::after { content: "💗"; position: absolute; right: -14px; top: -11px; font-size: 22px; line-height: 28px; }
+  .drawing .stick i { width: calc(100% - 8px); transition: width 3.2s linear; }
+  .done .stick i { width: calc(100% - 8px); }
+  .yard { height: 150px; position: relative; border-bottom: 8px solid #fff; border-radius: 0 0 40% 40% / 0 0 10px 10px; margin-bottom: 12px; }
+  #deer { position: absolute; left: 0; bottom: 0; width: 110px; height: 132px; overflow: visible; transform-origin: 70% 100%; }
+  #gift { position: absolute; font-size: 36px; line-height: 1; z-index: 2; opacity: 0; }
+  .up, .ouch, .happy { opacity: 0; }
+  .done #deer { left: calc(50% - 55px); animation: cheer .7s ease-in-out infinite alternate; }
+  .done .held, .done .hold, .done .look { opacity: 0; }
+  .done .up, .done .happy { opacity: 1; }
+  .drawing #deer { animation: run 3.2s linear forwards; }
+  .drawing #gift { animation: toss 3.2s linear forwards; }
+  .drawing .leg { animation: step .3s linear 6 alternate; }
+  .drawing .leg.b { animation-direction: alternate-reverse; }
+  .drawing .held, .drawing .hold, .drawing .look { animation: before 3.2s steps(1) forwards; }
+  .drawing .up { animation: after 3.2s steps(1) forwards; }
+  .drawing .ouch { animation: after 3.2s steps(1) forwards; }
+  .drum { height: 30px; font-size: 21px; color: #fff3b8; margin-bottom: 14px; }
+  .drawing .drum { animation: shake .15s infinite; }
+  @keyframes run {
+    0% { left: 0; transform: rotate(0); }
+    10%, 30%, 50% { transform: translateY(-6px) rotate(-4deg); }
+    20%, 40% { transform: translateY(0) rotate(4deg); }
+    60% { left: calc(50% - 55px); transform: rotate(0); }
+    68% { transform: translateY(-20px) rotate(20deg); }
+    76%, 88% { left: calc(50% - 55px); transform: translate(8px, 0) rotate(62deg); }
+    100% { left: calc(50% - 55px); transform: rotate(0); }
+  }
+  @keyframes toss {
+    0%, 61% { opacity: 0; left: calc(50% - 20px); bottom: 24px; }
+    62% { opacity: 1; left: calc(50% - 20px); bottom: 34px; transform: rotate(0); }
+    80% { opacity: 1; left: 66%; bottom: 190px; transform: rotate(360deg) scale(1.3); }
+    100% { opacity: 1; left: calc(80% - 18px); bottom: 215px; transform: rotate(720deg) scale(1.8); }
+  }
+  @keyframes before { 0% { opacity: 1; } 62%, 100% { opacity: 0; } }
+  @keyframes after { 0% { opacity: 0; } 62%, 100% { opacity: 1; } }
+  @keyframes step { from { transform: translateY(0); } to { transform: translateY(-7px); } }
+  @keyframes cheer { to { transform: translateY(-10px); } }
+  @keyframes shake { 50% { transform: translateX(5px); } }
+  @keyframes pop { 0% { transform: scale(.4) rotate(-8deg); } 70% { transform: scale(1.15) rotate(4deg); } }
+  #summary { list-style: none; margin-bottom: 8px; }
+  #summary li { display: grid; grid-template-columns: minmax(0, 1fr) 40px minmax(0, 1fr); align-items: center; background: #fff; color: #27406e; border-radius: 999px; padding: 14px; margin-bottom: 8px; word-break: break-all; }
+  .flake { position: fixed; top: -20px; color: #fff; pointer-events: none; animation: fall linear infinite; }
+  @keyframes fall { to { transform: translate(30px, 110vh) rotate(360deg); } }
   [hidden] { display: none; }
 </style>
 </head>
@@ -26,15 +81,58 @@
   <h1>🎄 선물 뽑기 🎁</h1>
 
   <section id="setup">
-    <p>5명의 이름을 적어 주세요.<br>자기 선물은 절대 뽑히지 않아요.</p>
+    <p>참여할 사람의 이름을 적어 주세요. (<span id="count"></span>)<br>자기 선물은 절대 뽑히지 않아요.</p>
     <div id="inputs"></div>
+    <button class="sub add" id="add">+ 사람 추가</button>
     <div id="error" role="alert"></div>
     <button class="main" id="start">뽑기 시작</button>
   </section>
 
-  <section id="result" hidden>
-    <p>자기 이름을 눌러 결과를 확인하세요.<br>한 번 더 누르면 가려집니다.</p>
-    <div id="cards"></div>
+  <section id="stage" hidden>
+    <div id="progress"></div>
+    <div class="board">
+      <span class="head">대상자</span><span></span><span class="head">누구의 선물에 당첨될까요?</span>
+      <div class="box"><b id="who"></b><small></small></div>
+      <span class="stick"><i></i></span>
+      <div class="box win" aria-live="polite"><b id="winner"></b><small id="hit"></small></div>
+    </div>
+    <div class="yard" aria-hidden="true">
+      <span id="gift">🎁</span>
+      <svg id="deer" viewBox="0 0 100 120">
+        <path d="M31 22 C24 16 23 9 24 3 M26 13 L16 9 M69 22 C76 16 77 9 76 3 M74 13 L84 9" stroke="#8a5a3b" stroke-width="6" stroke-linecap="round" fill="none"/>
+        <g class="leg"><ellipse cx="39" cy="112" rx="10" ry="7" fill="#7a4a2d"/></g>
+        <g class="leg b"><ellipse cx="61" cy="112" rx="10" ry="7" fill="#7a4a2d"/></g>
+        <ellipse cx="50" cy="90" rx="24" ry="22" fill="#c98d5f"/>
+        <ellipse cx="50" cy="94" rx="14" ry="14" fill="#f6dcc0"/>
+        <ellipse cx="18" cy="34" rx="13" ry="7" fill="#c98d5f" transform="rotate(25 18 34)"/>
+        <ellipse cx="82" cy="34" rx="13" ry="7" fill="#c98d5f" transform="rotate(-25 82 34)"/>
+        <ellipse cx="50" cy="45" rx="33" ry="30" fill="#d79c6c"/>
+        <g class="look" fill="#2b1a10"><ellipse cx="36" cy="42" rx="5" ry="6.5"/><ellipse cx="64" cy="42" rx="5" ry="6.5"/><circle cx="38" cy="39" r="2.2" fill="#fff"/><circle cx="66" cy="39" r="2.2" fill="#fff"/></g>
+        <path class="ouch" d="M30 36 L41 42 L30 48 M70 36 L59 42 L70 48" stroke="#2b1a10" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+        <path class="happy" d="M30 45 Q36 35 42 45 M58 45 Q64 35 70 45" stroke="#2b1a10" stroke-width="3.5" stroke-linecap="round" fill="none"/>
+        <ellipse cx="27" cy="55" rx="7" ry="4.5" fill="#ff8fa3" opacity=".8"/>
+        <ellipse cx="73" cy="55" rx="7" ry="4.5" fill="#ff8fa3" opacity=".8"/>
+        <circle cx="50" cy="55" r="8.5" fill="#ff3b4e"/><circle cx="47" cy="52" r="2.6" fill="#fff"/>
+        <path d="M43 66 Q50 72 57 66" stroke="#6e4327" stroke-width="2.5" stroke-linecap="round" fill="none"/>
+        <g class="held">
+          <rect x="32" y="76" width="36" height="28" rx="4" fill="#ff5d73"/>
+          <rect x="46" y="76" width="8" height="28" fill="#ffe066"/>
+          <path d="M50 76 C40 64 34 76 50 76 C66 76 60 64 50 76" fill="#ffe066"/>
+        </g>
+        <g class="hold" stroke="#b77b4e" stroke-width="9" stroke-linecap="round" fill="none">
+          <path d="M28 82 Q23 93 33 94"/><path d="M72 82 Q77 93 67 94"/>
+        </g>
+        <path class="up" d="M29 82 Q14 76 12 64 M71 82 Q86 76 88 64" stroke="#b77b4e" stroke-width="9" stroke-linecap="round" fill="none"/>
+      </svg>
+    </div>
+    <div class="drum" id="drum"></div>
+    <button class="main" id="action"></button>
+    <button class="sub" id="mute">🔊 소리 켜짐</button>
+  </section>
+
+  <section id="end" hidden>
+    <p>전체 결과</p>
+    <ul id="summary"></ul>
     <button class="sub" id="reset">처음부터 다시</button>
   </section>
 </main>
@@ -62,49 +160,151 @@ function draw(count, randomInt) {
 }
 </script>
 <script>
-const COUNT = 5;
+const START_COUNT = 5;
+const MIN_COUNT = 2;
 const $ = (id) => document.getElementById(id);
+const allInputs = () => [...$("inputs").querySelectorAll("input")];
 
-const inputs = Array.from({ length: COUNT }, (_, i) => {
+// 번호, 인원 표시, 삭제 버튼 상태를 현재 줄 수에 맞춘다.
+function refresh() {
+  const inputs = allInputs();
+  inputs.forEach((input, i) => { input.placeholder = `${i + 1}번 이름`; });
+  document.querySelectorAll(".remove").forEach((b) => { b.disabled = inputs.length <= MIN_COUNT; });
+  $("count").textContent = `${inputs.length}명`;
+}
+
+function addPerson() {
+  const row = document.createElement("div");
+  row.className = "row";
   const input = document.createElement("input");
-  input.placeholder = `${i + 1}번 이름`;
   input.maxLength = 12;
-  $("inputs").append(input);
+  const remove = document.createElement("button");
+  remove.className = "remove";
+  remove.textContent = "✕";
+  remove.setAttribute("aria-label", "이 사람 빼기");
+  remove.onclick = () => { row.remove(); refresh(); };
+  row.append(input, remove);
+  $("inputs").append(row);
+  refresh();
   return input;
-});
+}
+
+for (let i = 0; i < START_COUNT; i++) addPerson();
+
+for (let i = 0; i < 40; i++) {
+  const flake = document.createElement("span");
+  flake.className = "flake";
+  flake.textContent = "❄";
+  flake.setAttribute("aria-hidden", "true");
+  const duration = 6 + Math.random() * 8;
+  Object.assign(flake.style, {
+    left: Math.random() * 100 + "vw",
+    fontSize: 8 + Math.random() * 14 + "px",
+    opacity: 0.4 + Math.random() * 0.6,
+    animationDuration: duration + "s",
+    animationDelay: -Math.random() * duration + "s",
+  });
+  document.body.append(flake);
+}
+$("add").onclick = () => addPerson().focus();
 
 $("start").onclick = () => {
-  const names = inputs.map((el, i) => el.value.trim() || `${i + 1}번`);
+  const names = allInputs().map((el, i) => el.value.trim() || `${i + 1}번`);
   if (new Set(names).size < names.length) {
     $("error").textContent = "같은 이름이 있어요. 구분할 수 있게 적어 주세요.";
     return;
   }
   $("error").textContent = "";
-  const result = draw(COUNT, secureRandomInt);
-
-  $("cards").replaceChildren(...names.map((name, i) => {
-    const card = document.createElement("button");
-    card.className = "card";
-    card.textContent = name;
-    let seen = false;
-    card.onclick = () => {
-      const opening = !card.classList.contains("open");
-      // 다른 사람 결과가 남아 있지 않게 먼저 모두 가린다.
-      document.querySelectorAll(".card.open").forEach((c) => c.hide());
-      if (!opening) return;
-      seen = true;
-      card.className = "card open";
-      card.textContent = `${name} 👉 ${names[result[i]]}의 선물 🎁`;
-    };
-    card.hide = () => {
-      card.className = seen ? "card done" : "card";
-      card.textContent = seen ? `${name} ✔ 확인함` : name;
-    };
-    return card;
-  }));
-
+  const result = draw(names.length, secureRandomInt);
+  pairs = names.map((name, i) => [name, names[result[i]]]);
+  index = 0;
   $("setup").hidden = true;
-  $("result").hidden = false;
+  $("stage").hidden = false;
+  showPerson();
+};
+
+// 효과음은 파일 없이 브라우저에서 직접 만든다. start 시각(초)부터 걷기 → 넘어짐 → 당첨 순서.
+function scheduleSound(audio, start) {
+  const note = (freq, at, length, type = "triangle", endFreq = freq) => {
+    const osc = audio.createOscillator();
+    const gain = audio.createGain();
+    osc.type = type;
+    osc.frequency.setValueAtTime(freq, start + at);
+    osc.frequency.exponentialRampToValueAtTime(endFreq, start + at + length);
+    gain.gain.setValueAtTime(0.0001, start + at);
+    gain.gain.exponentialRampToValueAtTime(0.25, start + at + 0.01);
+    gain.gain.exponentialRampToValueAtTime(0.0001, start + at + length);
+    osc.connect(gain).connect(audio.destination);
+    osc.start(start + at);
+    osc.stop(start + at + length);
+  };
+  // 띠리리리 띠리 (두 번)
+  [0, 0.95].forEach((base) => {
+    [[1047, 0], [1319, 0.1], [1568, 0.2], [1319, 0.3], [1568, 0.55], [2093, 0.67]]
+      .forEach(([freq, at]) => note(freq, base + at, 0.12));
+  });
+  note(1400, 1.98, 0.6, "sine", 220); // 휘리릭 넘어짐
+  [[1047, 0], [1319, 0.12], [1568, 0.24], [2093, 0.36]] // 짜잔
+    .forEach(([freq, at]) => note(freq, 3.2 + at, at === 0.36 ? 0.7 : 0.18));
+}
+
+let audio = null;
+let muted = false;
+function playSound() {
+  const AudioCtx = window.AudioContext || window.webkitAudioContext;
+  if (muted || !AudioCtx) return;
+  audio = audio || new AudioCtx(); // 버튼을 누른 순간에 만들어야 폰에서 소리가 난다.
+  audio.resume();
+  scheduleSound(audio, audio.currentTime + 0.05);
+}
+
+$("mute").onclick = () => {
+  muted = !muted;
+  if (muted && audio) { audio.close(); audio = null; }
+  $("mute").textContent = muted ? "🔇 소리 꺼짐" : "🔊 소리 켜짐";
+};
+
+const DRUM_MS = 3200; // CSS의 run·toss 길이와 같아야 한다.
+let pairs = [];
+let index = 0;
+let state = "ready"; // ready → drawing → done
+
+function setState(next) {
+  state = next;
+  const [, winner] = pairs[index];
+  $("stage").className = state;
+  $("winner").textContent = state === "done" ? winner : "❓";
+  $("hit").textContent = state === "done" ? "당첨! 🎉" : "";
+  $("drum").textContent = { ready: "선물 배달 준비 완료!", drawing: "두구두구두구두구…", done: "아이쿠! 선물 배달 성공 💫" }[state];
+  $("action").disabled = state === "drawing";
+  $("action").textContent = state === "done"
+    ? (index === pairs.length - 1 ? "전체 결과 보기" : "다음 사람")
+    : "두구두구 뽑기!";
+}
+
+function showPerson() {
+  $("who").textContent = pairs[index][0];
+  $("progress").textContent = `${index + 1} / ${pairs.length}`;
+  setState("ready");
+}
+
+$("action").onclick = () => {
+  if (state === "ready") {
+    setState("drawing");
+    playSound();
+    setTimeout(() => setState("done"), DRUM_MS);
+  } else if (index < pairs.length - 1) {
+    index++;
+    showPerson();
+  } else {
+    $("summary").replaceChildren(...pairs.map(([who, winner]) => {
+      const li = document.createElement("li");
+      li.append(...[who, "💗", `${winner}의 선물`].map((t) => Object.assign(document.createElement("span"), { textContent: t })));
+      return li;
+    }));
+    $("stage").hidden = true;
+    $("end").hidden = false;
+  }
 };
 
 let armed = false;
@@ -117,7 +317,7 @@ $("reset").onclick = () => {
   }
   armed = false;
   $("reset").textContent = "처음부터 다시";
-  $("result").hidden = true;
+  $("end").hidden = true;
   $("setup").hidden = false;
 };
 </script>
