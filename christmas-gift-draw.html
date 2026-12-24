@@ -1,0 +1,125 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>크리스마스 선물 뽑기</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { font-family: "Pretendard", "Malgun Gothic", sans-serif; min-height: 100vh; background: linear-gradient(#0f2a20, #173d2e); color: #fff; display: flex; justify-content: center; padding: 32px 16px; }
+  main { width: 100%; max-width: 440px; text-align: center; }
+  h1 { font-size: 28px; margin-bottom: 8px; }
+  p { color: #cfe3d8; margin-bottom: 24px; line-height: 1.6; }
+  input { width: 100%; font: inherit; font-size: 16px; padding: 14px; border: 0; border-radius: 12px; margin-bottom: 10px; text-align: center; }
+  button { font: inherit; cursor: pointer; border: 0; border-radius: 12px; width: 100%; padding: 16px; font-size: 17px; font-weight: 700; }
+  .main { background: #d93a3a; color: #fff; margin-top: 8px; }
+  .sub { background: transparent; color: #cfe3d8; border: 1px solid #5c8a75; margin-top: 20px; }
+  .card { background: #fff; color: #173d2e; margin-bottom: 10px; min-height: 64px; }
+  .card.open { background: #ffe9a8; }
+  .card.done { background: #6f9483; color: #e8f2ed; }
+  #error { color: #ffc2c2; min-height: 20px; margin: 4px 0; font-size: 14px; }
+  [hidden] { display: none; }
+</style>
+</head>
+<body>
+<main>
+  <h1>🎄 선물 뽑기 🎁</h1>
+
+  <section id="setup">
+    <p>5명의 이름을 적어 주세요.<br>자기 선물은 절대 뽑히지 않아요.</p>
+    <div id="inputs"></div>
+    <div id="error" role="alert"></div>
+    <button class="main" id="start">뽑기 시작</button>
+  </section>
+
+  <section id="result" hidden>
+    <p>자기 이름을 눌러 결과를 확인하세요.<br>한 번 더 누르면 가려집니다.</p>
+    <div id="cards"></div>
+    <button class="sub" id="reset">처음부터 다시</button>
+  </section>
+</main>
+
+<script id="logic">
+// 0 이상 n 미만의 정수를 고르게 뽑는다.
+function secureRandomInt(n) {
+  const limit = Math.floor(0x100000000 / n) * n;
+  const buf = new Uint32Array(1);
+  do { crypto.getRandomValues(buf); } while (buf[0] >= limit);
+  return buf[0] % n;
+}
+
+// result[i] = i번 사람이 받는 선물의 주인. 아무도 자기 것을 받지 않을 때까지 다시 섞는다.
+function draw(count, randomInt) {
+  let result;
+  do {
+    result = Array.from({ length: count }, (_, i) => i);
+    for (let i = count - 1; i > 0; i--) {
+      const j = randomInt(i + 1);
+      [result[i], result[j]] = [result[j], result[i]];
+    }
+  } while (result.some((owner, i) => owner === i));
+  return result;
+}
+</script>
+<script>
+const COUNT = 5;
+const $ = (id) => document.getElementById(id);
+
+const inputs = Array.from({ length: COUNT }, (_, i) => {
+  const input = document.createElement("input");
+  input.placeholder = `${i + 1}번 이름`;
+  input.maxLength = 12;
+  $("inputs").append(input);
+  return input;
+});
+
+$("start").onclick = () => {
+  const names = inputs.map((el, i) => el.value.trim() || `${i + 1}번`);
+  if (new Set(names).size < names.length) {
+    $("error").textContent = "같은 이름이 있어요. 구분할 수 있게 적어 주세요.";
+    return;
+  }
+  $("error").textContent = "";
+  const result = draw(COUNT, secureRandomInt);
+
+  $("cards").replaceChildren(...names.map((name, i) => {
+    const card = document.createElement("button");
+    card.className = "card";
+    card.textContent = name;
+    let seen = false;
+    card.onclick = () => {
+      const opening = !card.classList.contains("open");
+      // 다른 사람 결과가 남아 있지 않게 먼저 모두 가린다.
+      document.querySelectorAll(".card.open").forEach((c) => c.hide());
+      if (!opening) return;
+      seen = true;
+      card.className = "card open";
+      card.textContent = `${name} 👉 ${names[result[i]]}의 선물 🎁`;
+    };
+    card.hide = () => {
+      card.className = seen ? "card done" : "card";
+      card.textContent = seen ? `${name} ✔ 확인함` : name;
+    };
+    return card;
+  }));
+
+  $("setup").hidden = true;
+  $("result").hidden = false;
+};
+
+let armed = false;
+$("reset").onclick = () => {
+  if (!armed) {
+    armed = true;
+    $("reset").textContent = "결과가 사라져요. 한 번 더 누르면 다시 시작";
+    setTimeout(() => { armed = false; $("reset").textContent = "처음부터 다시"; }, 3000);
+    return;
+  }
+  armed = false;
+  $("reset").textContent = "처음부터 다시";
+  $("result").hidden = true;
+  $("setup").hidden = false;
+};
+</script>
+</body>
+</html>
