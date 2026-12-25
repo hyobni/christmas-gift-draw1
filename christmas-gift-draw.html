@@ -17,7 +17,6 @@
   .sub { background: rgba(255,255,255,.15); color: #fff; border: 2px dashed #fff; margin-top: 16px; }
   .row { display: flex; gap: 8px; margin-bottom: 10px; }
   .row input { margin-bottom: 0; min-width: 0; }
-  .num { width: 52px; flex: none; align-self: center; font-size: 18px; font-weight: 700; color: #fff3b8; }
   .remove { width: 56px; flex: none; padding: 0; background: #fff; color: #ff5d73; }
   .add { margin: 0 0 8px; }
   #error { color: #ffe0e0; min-height: 20px; margin: 4px 0; font-size: 14px; }
@@ -85,7 +84,7 @@
   <h1>🎄 선물 뽑기 🎁</h1>
 
   <section id="setup">
-    <p>참여할 사람의 이름을 적어 주세요. (<span id="count"></span>)<br>이름 앞 번호가 그 사람이 가져온 선물의 번호예요.<br>🤫 번호는 비밀! 진행자만 보세요.<br>자기 선물은 절대 뽑히지 않아요.</p>
+    <p>참여할 사람의 이름을 적어 주세요. (<span id="count"></span>)<br>선물 번호는 <b id="range"></b>까지 자동으로 정해져요.<br>자기 선물이 나오면 다시 뽑을 수 있어요.</p>
     <div id="inputs"></div>
     <button class="sub add" id="add">+ 사람 추가</button>
     <div id="error" role="alert"></div>
@@ -131,7 +130,7 @@
     </div>
     <div class="drum" id="drum"></div>
     <button class="main" id="action"></button>
-    <button class="sub" id="mute">🔊 소리 켜짐</button>
+    <button class="sub" id="redraw" hidden>🙋 제 선물이 나왔어요! 다시 뽑기</button>
   </section>
 
   <section id="end" hidden>
@@ -139,6 +138,8 @@
     <ul id="summary"></ul>
     <button class="sub" id="reset">처음부터 다시</button>
   </section>
+
+  <button class="sub" id="mute">🔊 소리 켜짐</button>
 </main>
 
 <script id="logic">
@@ -150,55 +151,53 @@ function secureRandomInt(n) {
   return buf[0] % n;
 }
 
-// 0부터 count-1까지를 고르게 섞는다.
-function shuffled(count, randomInt) {
-  const list = Array.from({ length: count }, (_, i) => i);
-  for (let i = count - 1; i > 0; i--) {
-    const j = randomInt(i + 1);
-    [list[i], list[j]] = [list[j], list[i]];
-  }
-  return list;
+// 아직 안 나온 번호(pool) 중 하나를 꺼내 person번 사람에게 준다.
+function pickGift(gifts, pool, person, randomInt) {
+  gifts[person] = pool.splice(randomInt(pool.length), 1)[0];
 }
 
-// result[i] = i번 사람이 받는 선물의 주인. 아무도 자기 것을 받지 않을 때까지 다시 섞는다.
-function draw(count, randomInt) {
-  let result;
-  do {
-    result = shuffled(count, randomInt);
-  } while (result.some((owner, i) => owner === i));
-  return result;
+// 자기 선물이 나온 사람이 다시 뽑는다. 원래 번호는 새 번호를 뽑은 뒤에 되돌려 놓아 또 나오지 않는다.
+// 남은 번호가 없으면(마지막 사람) 앞사람 한 명과 바꾸고 그 사람의 순서를 돌려준다.
+function redrawGift(gifts, pool, person, randomInt) {
+  const own = gifts[person];
+  if (pool.length > 0) {
+    pickGift(gifts, pool, person, randomInt);
+    pool.push(own);
+    return -1;
+  }
+  const other = randomInt(person);
+  gifts[person] = gifts[other];
+  gifts[other] = own;
+  return other;
 }
 </script>
 <script>
 const START_COUNT = 5;
 const MIN_COUNT = 2;
 const $ = (id) => document.getElementById(id);
-const allInputs = () => [...$("inputs").querySelectorAll("input")];
+const allInputs = () => [...$("inputs").querySelectorAll(".name")];
 
-// 번호, 인원 표시, 삭제 버튼 상태를 현재 줄 수에 맞춘다.
+// 인원 표시와 삭제 버튼 상태를 현재 줄 수에 맞춘다.
 function refresh() {
   const inputs = allInputs();
-  inputs.forEach((input, i) => {
-    input.placeholder = `${i + 1}번 이름`;
-    input.previousElementSibling.textContent = `${i + 1}번`;
-  });
   document.querySelectorAll(".remove").forEach((b) => { b.disabled = inputs.length <= MIN_COUNT; });
   $("count").textContent = `${inputs.length}명`;
+  $("range").textContent = `1번부터 ${inputs.length}번`;
 }
 
 function addPerson() {
   const row = document.createElement("div");
   row.className = "row";
-  const num = document.createElement("span");
-  num.className = "num";
   const input = document.createElement("input");
+  input.className = "name";
+  input.placeholder = "이름";
   input.maxLength = 12;
   const remove = document.createElement("button");
   remove.className = "remove";
   remove.textContent = "✕";
   remove.setAttribute("aria-label", "이 사람 빼기");
   remove.onclick = () => { row.remove(); refresh(); };
-  row.append(num, input, remove);
+  row.append(input, remove);
   $("inputs").append(row);
   refresh();
   return input;
@@ -224,7 +223,7 @@ for (let i = 0; i < 40; i++) {
 $("add").onclick = () => addPerson().focus();
 
 $("start").onclick = () => {
-  const names = allInputs().map((el) => el.value.trim());
+  names = allInputs().map((el) => el.value.trim());
   if (names.includes("")) {
     $("error").textContent = "이름을 모두 적어 주세요. 남는 칸은 ✕로 빼 주세요.";
     return;
@@ -234,10 +233,8 @@ $("start").onclick = () => {
     return;
   }
   $("error").textContent = "";
-  const result = draw(names.length, secureRandomInt);
-  // 입력 순서대로 뽑으면 첫 사람이 1번 선물 주인인 게 드러나므로 뽑는 순서도 섞는다.
-  pairs = shuffled(names.length, secureRandomInt)
-    .map((i) => [names[i], `${result[i] + 1}번 선물`, names[result[i]]]);
+  gifts = [];
+  pool = names.map((_, i) => i + 1);
   index = 0;
   $("setup").hidden = true;
   $("stage").hidden = false;
@@ -278,85 +275,184 @@ function scheduleSound(audio, start) {
 
 let audio = null;
 let muted = false;
-function playSound() {
+// 버튼을 누른 순간에 만들어야 브라우저가 소리를 허락한다.
+function openAudio() {
   const AudioCtx = window.AudioContext || window.webkitAudioContext;
-  if (muted || !AudioCtx) return;
-  audio = audio || new AudioCtx(); // 버튼을 누른 순간에 만들어야 폰에서 소리가 난다.
+  if (muted || !AudioCtx) return null;
+  audio = audio || new AudioCtx();
   audio.resume();
-  scheduleSound(audio, audio.currentTime + 0.05);
+  return audio;
 }
 
-// 결과를 목소리로 읽는다. 폰에서는 버튼을 누른 순간에 한 번 말해 둬야 나중에 소리가 난다.
+function playSound() {
+  if (openAudio()) scheduleSound(audio, audio.currentTime + 0.05);
+}
+
+// 저작권이 끝난 캐롤. "음:박자"이고 beat는 한 박의 길이(초)다.
+const CAROLS = [
+  { beat: 0.32, notes: `E5:1 E5:1 E5:2 E5:1 E5:1 E5:2 E5:1 G5:1 C5:1.5 D5:.5 E5:4
+    F5:1 F5:1 F5:1.5 F5:.5 F5:1 E5:1 E5:1 E5:.5 E5:.5 E5:1 D5:1 D5:1 E5:1 D5:2 G5:2
+    E5:1 E5:1 E5:2 E5:1 E5:1 E5:2 E5:1 G5:1 C5:1.5 D5:.5 E5:4
+    F5:1 F5:1 F5:1.5 F5:.5 F5:1 E5:1 E5:1 E5:.5 E5:.5 G5:1 G5:1 F5:1 D5:1 C5:4` }, // 징글벨
+  { beat: 0.5, notes: `G4:1.5 A4:.5 G4:1 E4:3 G4:1.5 A4:.5 G4:1 E4:3 D5:2 D5:1 B4:3 C5:2 C5:1 G4:3
+    A4:2 A4:1 C5:1.5 B4:.5 A4:1 G4:1.5 A4:.5 G4:1 E4:3 A4:2 A4:1 C5:1.5 B4:.5 A4:1 G4:1.5 A4:.5 G4:1 E4:3
+    D5:2 D5:1 F5:1.5 D5:.5 B4:1 C5:3 E5:3 C5:1 G4:1 E4:1 G4:1.5 F4:.5 D4:1 C4:6` }, // 고요한 밤
+  { beat: 0.38, notes: `G4:1 C5:1 C5:.5 D5:.5 C5:.5 B4:.5 A4:1 A4:1 A4:1 D5:1 D5:.5 E5:.5 D5:.5 C5:.5 B4:1 G4:1 G4:1
+    E5:1 E5:.5 F5:.5 E5:.5 D5:.5 C5:1 A4:1 G4:.5 G4:.5 A4:1 D5:1 B4:1 C5:3` }, // 위 위시 유 어 메리 크리스마스
+];
+const SEMITONE = { C: -9, D: -7, E: -5, F: -4, G: -2, A: 0, B: 2 };
+let carol = null; // 지금 나오는 캐롤 { gain, oscs, timer }
+let carolIndex = 0;
+
+// 가만히 있을 때 캐롤을 한 곡씩 이어서 튼다. 뽑는 중이나 결과를 읽는 중에는 틀지 않는다.
+function startCarol() {
+  if (carol || state === "drawing" || speaking || !openAudio()) return;
+  const { beat, notes } = CAROLS[carolIndex++ % CAROLS.length];
+  const master = audio.createGain();
+  master.gain.value = 0.1;
+  master.connect(audio.destination);
+  const oscs = [];
+  let at = audio.currentTime + 0.2;
+  for (const item of notes.trim().split(/\s+/)) {
+    const [name, beats] = item.split(":");
+    const freq = 440 * 2 ** (SEMITONE[name[0]] / 12 + Number(name[1]) - 4);
+    const length = beats * beat;
+    for (const [times, volume] of [[1, 1], [2, 0.35], [4, 0.1]]) { // 종소리처럼 배음을 얹는다.
+      const osc = audio.createOscillator();
+      const gain = audio.createGain();
+      osc.frequency.value = freq * times;
+      gain.gain.setValueAtTime(0.0001, at);
+      gain.gain.exponentialRampToValueAtTime(volume, at + 0.01);
+      gain.gain.exponentialRampToValueAtTime(0.0001, at + length + 0.5);
+      osc.connect(gain).connect(master);
+      osc.start(at);
+      osc.stop(at + length + 0.5);
+      oscs.push(osc);
+    }
+    at += length;
+  }
+  const timer = setTimeout(() => { carol = null; startCarol(); }, (at - audio.currentTime + 1.2) * 1000);
+  carol = { master, oscs, timer };
+}
+
+function stopCarol() {
+  if (!carol) return;
+  clearTimeout(carol.timer);
+  if (audio) {
+    const now = audio.currentTime;
+    carol.master.gain.setValueAtTime(0.1, now);
+    carol.master.gain.linearRampToValueAtTime(0, now + 0.3);
+    carol.oscs.forEach((osc) => osc.stop(now + 0.3));
+  }
+  carol = null;
+}
+
+let speaking = null; // 읽는 중인 문장. 다 읽으면 캐롤을 다시 튼다.
 function speak(text) {
-  if (muted || !window.speechSynthesis) return;
+  if (muted || !window.speechSynthesis) { startCarol(); return; }
   const line = new SpeechSynthesisUtterance(text);
   line.lang = "ko-KR";
+  speaking = line;
+  const finish = () => {
+    if (speaking !== line) return;
+    speaking = null;
+    startCarol();
+  };
+  line.onend = line.onerror = finish;
+  setTimeout(finish, 12000); // 끝났다는 신호가 안 오는 브라우저를 위한 대비
   speechSynthesis.speak(line);
+}
+
+function stopSpeaking() {
+  speaking = null;
+  if (window.speechSynthesis) speechSynthesis.cancel();
 }
 
 $("mute").onclick = () => {
   muted = !muted;
-  if (muted && window.speechSynthesis) speechSynthesis.cancel();
-  if (muted && audio) { audio.close(); audio = null; }
   $("mute").textContent = muted ? "🔇 소리 꺼짐" : "🔊 소리 켜짐";
+  if (muted) {
+    stopSpeaking();
+    stopCarol();
+    if (audio) { audio.close(); audio = null; }
+  } else {
+    startCarol();
+  }
 };
+
+// 브라우저는 화면을 한 번 누르기 전에는 소리를 막으므로, 첫 클릭이나 입력 때 캐롤을 시작한다.
+["click", "keydown"].forEach((type) => document.addEventListener(type, startCarol, { once: true }));
 
 const DRUM_MS = 7000; // 뽑는 시간. CSS 애니메이션과 효과음도 이 값을 따른다.
 document.documentElement.style.setProperty("--draw", DRUM_MS + "ms");
-let pairs = [];
+let names = [];
+let gifts = []; // gifts[i] = i번째 사람이 받은 선물 번호
+let pool = []; // 아직 안 나온 번호
 let index = 0;
-let state = "ready"; // ready → drawing → done(번호 공개) → revealed(선물 주인 공개)
+let redrawn = false; // 자기 선물은 하나뿐이라 다시 뽑기는 한 사람당 한 번이면 된다.
+let swapped = -1; // 마지막 사람과 선물을 바꾼 앞사람
+let state = "ready"; // ready → drawing → done
+
+function resultText() {
+  const text = `${names[index]}님은 ${gifts[index]}번 선물에 당첨되었어요!`;
+  return swapped < 0 ? text : `${text} ${names[swapped]}님은 ${gifts[swapped]}번 선물로 바뀌었어요!`;
+}
 
 function setState(next) {
   state = next;
-  const [who, gift, owner] = pairs[index];
-  const open = state === "done" || state === "revealed";
-  $("stage").className = open ? "done" : state;
-  $("winner").textContent = open ? gift : "❓";
-  $("hit").textContent = { done: "당첨! 🎉", revealed: `${owner}의 선물` }[state] || "";
-  $("drum").textContent = {
-    ready: "선물 배달 준비 완료!",
-    drawing: "두구두구두구두구…",
-    done: `${gift}에 당첨되었어요 ${who}님!`,
-    revealed: `${gift}의 주인은 바로 ${owner}님! 💝`,
-  }[state];
+  $("stage").className = state;
+  $("winner").textContent = state === "done" ? `${gifts[index]}번 선물` : "❓";
+  $("hit").textContent = state === "done" ? "당첨! 🎉" : "";
+  $("drum").textContent = { ready: "선물 배달 준비 완료!", drawing: "두구두구두구두구…", done: resultText() }[state];
+  $("redraw").hidden = state !== "done" || redrawn;
   $("action").disabled = state === "drawing";
-  $("action").textContent = {
-    done: "누구 선물인지 공개!",
-    revealed: index === pairs.length - 1 ? "전체 결과 보기" : "다음 사람",
-  }[state] || "두구두구 뽑기!";
+  $("action").textContent = state === "done"
+    ? (index === names.length - 1 ? "전체 결과 보기" : "다음 사람")
+    : "두구두구 뽑기!";
+}
+
+function startDrawing() {
+  setState("drawing");
+  stopCarol();
+  stopSpeaking();
+  playSound();
+  if (!muted && window.speechSynthesis) speechSynthesis.speak(new SpeechSynthesisUtterance(" ")); // 폰에서는 누른 순간에 한 번 말해 둬야 나중에 소리가 난다.
+  setTimeout(() => { $("drum").textContent = "과연… 몇 번 선물일까요?!"; }, DRUM_MS * 0.7);
+  setTimeout(() => setState("done"), DRUM_MS);
+  const text = resultText();
+  setTimeout(() => { if (state !== "drawing") speak(text); }, DRUM_MS + 1000); // 짜잔 소리가 끝난 뒤
 }
 
 function showPerson() {
-  $("who").textContent = pairs[index][0];
-  $("progress").textContent = `${index + 1} / ${pairs.length}`;
+  redrawn = false;
+  swapped = -1;
+  $("who").textContent = names[index];
+  $("progress").textContent = `${index + 1} / ${names.length}`;
   setState("ready");
 }
 
 $("action").onclick = () => {
   if (state === "ready") {
-    setState("drawing");
-    playSound();
-    speak(" ");
-    setTimeout(() => { $("drum").textContent = "과연… 몇 번 선물일까요?!"; }, DRUM_MS * 0.7);
-    setTimeout(() => setState("done"), DRUM_MS);
-    const [who, gift] = pairs[index];
-    // 짜잔 소리가 끝난 뒤에 말한다. 그 사이 주인을 공개했으면 건너뛴다.
-    setTimeout(() => { if (state === "done") speak(`${gift}에 당첨되었어요. ${who}님!`); }, DRUM_MS + 1000);
-  } else if (state === "done") {
-    setState("revealed");
-  } else if (index < pairs.length - 1) {
+    pickGift(gifts, pool, index, secureRandomInt);
+    startDrawing();
+  } else if (index < names.length - 1) {
     index++;
     showPerson();
   } else {
-    $("summary").replaceChildren(...pairs.map(([who, gift, owner]) => {
+    $("summary").replaceChildren(...names.map((who, i) => {
       const li = document.createElement("li");
-      li.append(...[who, "💗", `${gift} (${owner})`].map((t) => Object.assign(document.createElement("span"), { textContent: t })));
+      li.append(...[who, "💗", `${gifts[i]}번 선물`].map((t) => Object.assign(document.createElement("span"), { textContent: t })));
       return li;
     }));
     $("stage").hidden = true;
     $("end").hidden = false;
   }
+};
+
+$("redraw").onclick = () => {
+  redrawn = true;
+  swapped = redrawGift(gifts, pool, index, secureRandomInt);
+  startDrawing();
 };
 
 let armed = false;
