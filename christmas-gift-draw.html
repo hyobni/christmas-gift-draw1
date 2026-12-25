@@ -17,6 +17,7 @@
   .sub { background: rgba(255,255,255,.15); color: #fff; border: 2px dashed #fff; margin-top: 16px; }
   .row { display: flex; gap: 8px; margin-bottom: 10px; }
   .row input { margin-bottom: 0; min-width: 0; }
+  .num { width: 52px; flex: none; align-self: center; font-size: 18px; font-weight: 700; color: #fff3b8; }
   .remove { width: 56px; flex: none; padding: 0; background: #fff; color: #ff5d73; }
   .add { margin: 0 0 8px; }
   #error { color: #ffe0e0; min-height: 20px; margin: 4px 0; font-size: 14px; }
@@ -27,10 +28,12 @@
   .box b { font-size: clamp(20px, 6vw, 28px); line-height: 1.3; word-break: break-all; }
   .box small { font-size: 18px; color: #ff5d73; height: 26px; }
   .done .win { background: #fff3b8; border-color: #ffc83d; animation: pop .5s; }
+  .drawing .win { animation: tense var(--draw) ease-in forwards; }
+  .drawing #winner { animation: shake .15s infinite; }
   .stick { height: 6px; position: relative; }
   .stick i { position: absolute; left: 0; top: 0; height: 6px; width: 0; border-radius: 3px; background: #ff8fa3; }
   .stick i::after { content: "💗"; position: absolute; right: -14px; top: -11px; font-size: 22px; line-height: 28px; }
-  .drawing .stick i { width: calc(100% - 8px); transition: width 3.2s linear; }
+  .drawing .stick i { width: calc(100% - 8px); transition: width var(--draw) linear; }
   .done .stick i { width: calc(100% - 8px); }
   .yard { height: 150px; position: relative; border-bottom: 8px solid #fff; border-radius: 0 0 40% 40% / 0 0 10px 10px; margin-bottom: 12px; }
   #deer { position: absolute; left: 0; bottom: 0; width: 110px; height: 132px; overflow: visible; transform-origin: 70% 100%; }
@@ -39,13 +42,13 @@
   .done #deer { left: calc(50% - 55px); animation: cheer .7s ease-in-out infinite alternate; }
   .done .held, .done .hold, .done .look { opacity: 0; }
   .done .up, .done .happy { opacity: 1; }
-  .drawing #deer { animation: run 3.2s linear forwards; }
-  .drawing #gift { animation: toss 3.2s linear forwards; }
-  .drawing .leg { animation: step .3s linear 6 alternate; }
+  .drawing #deer { animation: run var(--draw) linear forwards; }
+  .drawing #gift { animation: toss var(--draw) linear forwards; }
+  .drawing .leg { animation: step calc(var(--draw) * .05) linear 12 alternate; }
   .drawing .leg.b { animation-direction: alternate-reverse; }
-  .drawing .held, .drawing .hold, .drawing .look { animation: before 3.2s steps(1) forwards; }
-  .drawing .up { animation: after 3.2s steps(1) forwards; }
-  .drawing .ouch { animation: after 3.2s steps(1) forwards; }
+  .drawing .held, .drawing .hold, .drawing .look { animation: before var(--draw) steps(1) forwards; }
+  .drawing .up { animation: after var(--draw) steps(1) forwards; }
+  .drawing .ouch { animation: after var(--draw) steps(1) forwards; }
   .drum { height: 30px; font-size: 21px; color: #fff3b8; margin-bottom: 14px; }
   .drawing .drum { animation: shake .15s infinite; }
   @keyframes run {
@@ -67,6 +70,7 @@
   @keyframes after { 0% { opacity: 0; } 62%, 100% { opacity: 1; } }
   @keyframes step { from { transform: translateY(0); } to { transform: translateY(-7px); } }
   @keyframes cheer { to { transform: translateY(-10px); } }
+  @keyframes tense { 80% { transform: scale(1.04); border-color: #ff8fa3; } 100% { transform: scale(1.14); border-color: #ffc83d; } }
   @keyframes shake { 50% { transform: translateX(5px); } }
   @keyframes pop { 0% { transform: scale(.4) rotate(-8deg); } 70% { transform: scale(1.15) rotate(4deg); } }
   #summary { list-style: none; margin-bottom: 8px; }
@@ -81,7 +85,7 @@
   <h1>🎄 선물 뽑기 🎁</h1>
 
   <section id="setup">
-    <p>참여할 사람의 이름을 적어 주세요. (<span id="count"></span>)<br>자기 선물은 절대 뽑히지 않아요.</p>
+    <p>참여할 사람의 이름을 적어 주세요. (<span id="count"></span>)<br>이름 앞 번호가 그 사람이 가져온 선물의 번호예요.<br>자기 선물은 절대 뽑히지 않아요.</p>
     <div id="inputs"></div>
     <button class="sub add" id="add">+ 사람 추가</button>
     <div id="error" role="alert"></div>
@@ -91,7 +95,7 @@
   <section id="stage" hidden>
     <div id="progress"></div>
     <div class="board">
-      <span class="head">대상자</span><span></span><span class="head">누구의 선물에 당첨될까요?</span>
+      <span class="head">대상자</span><span></span><span class="head">몇 번 선물에 당첨될까요?</span>
       <div class="box"><b id="who"></b><small></small></div>
       <span class="stick"><i></i></span>
       <div class="box win" aria-live="polite"><b id="winner"></b><small id="hit"></small></div>
@@ -168,7 +172,10 @@ const allInputs = () => [...$("inputs").querySelectorAll("input")];
 // 번호, 인원 표시, 삭제 버튼 상태를 현재 줄 수에 맞춘다.
 function refresh() {
   const inputs = allInputs();
-  inputs.forEach((input, i) => { input.placeholder = `${i + 1}번 이름`; });
+  inputs.forEach((input, i) => {
+    input.placeholder = `${i + 1}번 이름`;
+    input.previousElementSibling.textContent = `${i + 1}번`;
+  });
   document.querySelectorAll(".remove").forEach((b) => { b.disabled = inputs.length <= MIN_COUNT; });
   $("count").textContent = `${inputs.length}명`;
 }
@@ -176,6 +183,8 @@ function refresh() {
 function addPerson() {
   const row = document.createElement("div");
   row.className = "row";
+  const num = document.createElement("span");
+  num.className = "num";
   const input = document.createElement("input");
   input.maxLength = 12;
   const remove = document.createElement("button");
@@ -183,7 +192,7 @@ function addPerson() {
   remove.textContent = "✕";
   remove.setAttribute("aria-label", "이 사람 빼기");
   remove.onclick = () => { row.remove(); refresh(); };
-  row.append(input, remove);
+  row.append(num, input, remove);
   $("inputs").append(row);
   refresh();
   return input;
@@ -209,43 +218,50 @@ for (let i = 0; i < 40; i++) {
 $("add").onclick = () => addPerson().focus();
 
 $("start").onclick = () => {
-  const names = allInputs().map((el, i) => el.value.trim() || `${i + 1}번`);
+  const names = allInputs().map((el, i) => el.value.trim() || `${i + 1}번 사람`);
   if (new Set(names).size < names.length) {
     $("error").textContent = "같은 이름이 있어요. 구분할 수 있게 적어 주세요.";
     return;
   }
   $("error").textContent = "";
   const result = draw(names.length, secureRandomInt);
-  pairs = names.map((name, i) => [name, names[result[i]]]);
+  pairs = names.map((name, i) => [name, `${result[i] + 1}번 선물`]);
   index = 0;
   $("setup").hidden = true;
   $("stage").hidden = false;
   showPerson();
 };
 
-// 효과음은 파일 없이 브라우저에서 직접 만든다. start 시각(초)부터 걷기 → 넘어짐 → 당첨 순서.
+// 효과음은 파일 없이 브라우저에서 직접 만든다. start 시각(초)부터 걷기 → 넘어짐 → 당첨 순서이고, 북소리가 점점 빠르고 커진다.
 function scheduleSound(audio, start) {
-  const note = (freq, at, length, type = "triangle", endFreq = freq) => {
+  const note = (freq, at, length, type = "triangle", endFreq = freq, volume = 0.25) => {
     const osc = audio.createOscillator();
     const gain = audio.createGain();
     osc.type = type;
     osc.frequency.setValueAtTime(freq, start + at);
     osc.frequency.exponentialRampToValueAtTime(endFreq, start + at + length);
     gain.gain.setValueAtTime(0.0001, start + at);
-    gain.gain.exponentialRampToValueAtTime(0.25, start + at + 0.01);
+    gain.gain.exponentialRampToValueAtTime(volume, start + at + 0.01);
     gain.gain.exponentialRampToValueAtTime(0.0001, start + at + length);
     osc.connect(gain).connect(audio.destination);
     osc.start(start + at);
     osc.stop(start + at + length);
   };
-  // 띠리리리 띠리 (두 번)
-  [0, 0.95].forEach((base) => {
+  // 띠리리리 띠리 (두 번, 천천히)
+  const end = DRUM_MS / 1000;
+  [0, end * 0.3].forEach((base) => {
     [[1047, 0], [1319, 0.1], [1568, 0.2], [1319, 0.3], [1568, 0.55], [2093, 0.67]]
-      .forEach(([freq, at]) => note(freq, base + at, 0.12));
+      .forEach(([freq, at]) => note(freq, base + at * 2, 0.2, "triangle", freq, 0.12));
   });
-  note(1400, 1.98, 0.6, "sine", 220); // 휘리릭 넘어짐
+  // 두구두구: 간격은 0.45초 → 0.07초, 공개 직전 0.4초는 숨을 멈춘 듯 조용하다.
+  for (let at = 0; at < end - 0.4;) {
+    const t = at / (end - 0.4);
+    note(190, at, 0.12, "triangle", 80, 0.12 + 0.4 * t);
+    at += 0.45 - 0.38 * t;
+  }
+  note(1400, end * 0.62, 0.8, "sine", 220); // 휘리릭 넘어짐
   [[1047, 0], [1319, 0.12], [1568, 0.24], [2093, 0.36]] // 짜잔
-    .forEach(([freq, at]) => note(freq, 3.2 + at, at === 0.36 ? 0.7 : 0.18));
+    .forEach(([freq, at]) => note(freq, end + at, at === 0.36 ? 0.7 : 0.18));
 }
 
 let audio = null;
@@ -264,7 +280,8 @@ $("mute").onclick = () => {
   $("mute").textContent = muted ? "🔇 소리 꺼짐" : "🔊 소리 켜짐";
 };
 
-const DRUM_MS = 3200; // CSS의 run·toss 길이와 같아야 한다.
+const DRUM_MS = 7000; // 뽑는 시간. CSS 애니메이션과 효과음도 이 값을 따른다.
+document.documentElement.style.setProperty("--draw", DRUM_MS + "ms");
 let pairs = [];
 let index = 0;
 let state = "ready"; // ready → drawing → done
@@ -292,6 +309,7 @@ $("action").onclick = () => {
   if (state === "ready") {
     setState("drawing");
     playSound();
+    setTimeout(() => { $("drum").textContent = "과연… 몇 번 선물일까요?!"; }, DRUM_MS * 0.7);
     setTimeout(() => setState("done"), DRUM_MS);
   } else if (index < pairs.length - 1) {
     index++;
@@ -299,7 +317,7 @@ $("action").onclick = () => {
   } else {
     $("summary").replaceChildren(...pairs.map(([who, winner]) => {
       const li = document.createElement("li");
-      li.append(...[who, "💗", `${winner}의 선물`].map((t) => Object.assign(document.createElement("span"), { textContent: t })));
+      li.append(...[who, "💗", winner].map((t) => Object.assign(document.createElement("span"), { textContent: t })));
       return li;
     }));
     $("stage").hidden = true;
