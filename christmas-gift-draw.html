@@ -76,6 +76,14 @@
   #summary li { display: grid; grid-template-columns: minmax(0, 1fr) 40px minmax(0, 1fr); align-items: center; background: #fff; color: #27406e; border-radius: 999px; padding: 14px; margin-bottom: 8px; word-break: break-all; }
   .flake { position: fixed; top: -20px; color: #fff; pointer-events: none; animation: fall linear infinite; }
   @keyframes fall { to { transform: translate(30px, 110vh) rotate(360deg); } }
+  #big { position: fixed; inset: 0; z-index: 10; border-radius: 0; padding: 20px; color: #fff; background: radial-gradient(circle, #ff7d8f, #c8354a 75%); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; animation: bigIn .25s; }
+  #big[hidden] { display: none; }
+  #bigWho { font-size: clamp(28px, 8vw, 56px); word-break: break-all; }
+  #bigGift { font-size: clamp(110px, min(44vw, 42vh), 380px); line-height: 1.05; color: #fff3b8; text-shadow: 0 8px 0 #8f1f31; animation: pop .7s; }
+  #bigLabel { font-size: clamp(30px, 9vw, 64px); }
+  #bigNote { font-size: 20px; word-break: keep-all; }
+  #bigHint { font-size: 16px; font-weight: 400; margin-top: 20px; }
+  @keyframes bigIn { from { opacity: 0; } }
   .owners p { font-size: 20px; margin: 0 0 10px; }
   .owners div { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 8px; }
   .owners button { background: #fff; color: #27406e; padding: 14px 8px; word-break: break-all; }
@@ -149,6 +157,14 @@
 
   <button class="sub" id="mute">🔊 소리 켜짐</button>
 </main>
+
+<button id="big" hidden>
+  <span id="bigWho"></span>
+  <span id="bigGift"></span>
+  <span id="bigLabel">🎉 선물 당첨! 🎉</span>
+  <span id="bigNote"></span>
+  <span id="bigHint">화면을 누르면 계속해요</span>
+</button>
 
 <script id="logic">
 // 0 이상 n 미만의 정수를 고르게 뽑는다.
@@ -281,18 +297,31 @@ function scheduleSound(audio, start) {
     gain.gain.setValueAtTime(volume, start + at);
     gain.gain.exponentialRampToValueAtTime(0.0001, start + at + length);
     source.connect(filter).connect(gain).connect(out);
-    source.start(start + at);
+    source.start(start + at, Math.random() * (1.5 - length)); // 칠 때마다 소리가 조금씩 다르게
     source.stop(start + at + length);
   };
-  // 두구두구: 낮은 "두"와 높은 "구"를 번갈아 친다. 점점 빠르고 커지다가 공개 직전 0.3초는 조용하다.
-  for (let at = 0, hit = 0; at < end - 0.3; hit++) {
-    const t = at / (end - 0.3);
-    const volume = 0.12 + 0.5 * t * t;
-    const low = hit % 2 === 0;
-    note(low ? 170 : 230, at, 0.13, "sine", low ? 70 : 110, volume);
-    hiss(at, 0.06, volume * 0.5, "bandpass", 1800);
-    at += 0.12 - 0.065 * t;
-  }
+  // 두구두구: 북 치는 사람 셋이 함께 친다. 점점 빠르고 커지다가 공개 직전 0.3초는 조용하다.
+  // hit(시각, 세기, 몇 번째)를 from초 간격에서 to초 간격까지 좁혀 가며, 사람처럼 조금씩 어긋나게 부른다.
+  const roll = (from, to, hit) => {
+    const stop = end - 0.45;
+    for (let at = 0, i = 0; at < stop; i++) {
+      const t = at / stop;
+      hit(at + Math.random() * from * 0.2, (0.25 + 0.75 * t * t) * (0.75 + Math.random() * 0.25), i);
+      at += from + (to - from) * t;
+    }
+  };
+  const snare = (at, power) => { // 작은북: 몸통 "탁" + 스프링 "촤르르"
+    note(210, at, 0.07, "triangle", 150, 0.22 * power);
+    hiss(at, 0.1, 0.4 * power, "highpass", 1500);
+  };
+  roll(0.055, 0.034, (at, power, i) => snare(at, power * (i % 4 === 0 ? 1 : 0.6)));
+  roll(0.17, 0.08, (at, power) => snare(at, power * 0.8));
+  roll(0.13, 0.07, (at, power, i) => { // 큰북: "두"(낮게) "구"(높게)
+    const low = i % 2 === 0;
+    note(low ? 150 : 210, at, 0.16, "sine", low ? 55 : 90, 0.6 * power);
+    hiss(at, 0.03, 0.25 * power, "lowpass", 900);
+  });
+  note(130, end, 0.5, "sine", 40, 0.8); // 공개 순간 "쿵"
   hiss(end, 1.4, 0.35, "highpass", 5000); // 공개 순간 심벌
   note(1400, end * 0.62, 0.8, "sine", 220); // 휘리릭 넘어짐
   [[1047, 0], [1319, 0.12], [1568, 0.24], [2093, 0.36]] // 짜잔
@@ -453,10 +482,20 @@ function startDrawing() {
   playSound();
   if (!muted && window.speechSynthesis) speechSynthesis.speak(new SpeechSynthesisUtterance(" ")); // 폰에서는 누른 순간에 한 번 말해 둬야 나중에 결과를 읽을 수 있다.
   setTimeout(() => { $("drum").textContent = "과연… 몇 번 선물일까요?!"; }, DRUM_MS * 0.7);
-  setTimeout(() => setState("done"), DRUM_MS);
+  setTimeout(() => { setState("done"); showBig(); }, DRUM_MS);
   const text = resultText();
   setTimeout(() => { if (state !== "drawing") speak(text); }, DRUM_MS + 1000); // 짜잔 소리가 끝난 뒤
 }
+
+// 당첨 번호를 화면 가득 보여 준다. 누르면 닫힌다.
+function showBig() {
+  $("bigWho").textContent = `${names[index]}님`;
+  $("bigGift").textContent = `${gifts[index]}번`;
+  $("bigNote").textContent = swapped < 0 ? "" : `${names[swapped]}님은 ${gifts[swapped]}번 선물로 바뀌었어요!`;
+  $("big").hidden = false;
+  $("big").focus();
+}
+$("big").onclick = () => { $("big").hidden = true; };
 
 function showPerson() {
   $("who").textContent = names[index];
