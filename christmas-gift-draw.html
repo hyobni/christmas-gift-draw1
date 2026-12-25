@@ -76,6 +76,9 @@
   #summary li { display: grid; grid-template-columns: minmax(0, 1fr) 40px minmax(0, 1fr); align-items: center; background: #fff; color: #27406e; border-radius: 999px; padding: 14px; margin-bottom: 8px; word-break: break-all; }
   .flake { position: fixed; top: -20px; color: #fff; pointer-events: none; animation: fall linear infinite; }
   @keyframes fall { to { transform: translate(30px, 110vh) rotate(360deg); } }
+  .owners p { font-size: 20px; margin: 0 0 10px; }
+  .owners div { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 8px; }
+  .owners button { background: #fff; color: #27406e; padding: 14px 8px; word-break: break-all; }
   [hidden] { display: none; }
 </style>
 </head>
@@ -130,6 +133,11 @@
     </div>
     <div class="drum" id="drum"></div>
     <button class="main" id="action"></button>
+    <div class="owners" id="owners" hidden>
+      <p>🎁 이 선물의 주인은?</p>
+      <div id="ownerList"></div>
+    </div>
+    <button class="sub" id="undo" hidden>↩ 선물 주인 다시 고르기</button>
     <button class="sub" id="redraw" hidden>🙋 제 선물이 나왔어요! 다시 뽑기</button>
   </section>
 
@@ -157,7 +165,7 @@ function pickGift(gifts, pool, person, randomInt) {
 }
 
 // 자기 선물이 나온 사람이 다시 뽑는다. 원래 번호는 새 번호를 뽑은 뒤에 되돌려 놓아 또 나오지 않는다.
-// 남은 번호가 없으면(마지막 사람) 앞사람 한 명과 바꾸고 그 사람의 순서를 돌려준다.
+// 남은 번호가 없으면(마지막 사람) 다른 한 명과 바꾸고 그 사람의 순서를 돌려준다.
 function redrawGift(gifts, pool, person, randomInt) {
   const own = gifts[person];
   if (pool.length > 0) {
@@ -165,7 +173,7 @@ function redrawGift(gifts, pool, person, randomInt) {
     pool.push(own);
     return -1;
   }
-  const other = randomInt(person);
+  const other = (person + 1 + randomInt(gifts.length - 1)) % gifts.length; // person만 빼고 고르게
   gifts[person] = gifts[other];
   gifts[other] = own;
   return other;
@@ -235,10 +243,10 @@ $("start").onclick = () => {
   $("error").textContent = "";
   gifts = [];
   pool = names.map((_, i) => i + 1);
-  index = 0;
   $("setup").hidden = true;
   $("stage").hidden = false;
-  showPerson();
+  previous = null;
+  startTurn(0, "선물 배달 준비 완료!");
 };
 
 // 효과음은 파일 없이 브라우저에서 직접 만든다. start 시각(초)부터 걷기 → 넘어짐 → 당첨 순서이고, 북소리가 점점 빠르고 커진다.
@@ -365,7 +373,28 @@ function speak(text) {
 
 function stopSpeaking() {
   speaking = null;
-  if (window.speechSynthesis) speechSynthesis.cancel();
+  const synth = window.speechSynthesis;
+  if (synth && (synth.speaking || synth.pending)) synth.cancel();
+}
+
+// 뽑는 동안 "두구두구두구두구"를 점점 빠르게 되풀이하고, 번호가 나오기 직전에 멈춘다.
+// 버튼을 누른 순간에 말을 시작해 두면 폰에서도 나중에 결과를 읽을 수 있다.
+function chantDrum() {
+  if (muted || !window.speechSynthesis) return;
+  const until = performance.now() + DRUM_MS - 400;
+  let rate = 1;
+  const chant = () => {
+    if (muted || performance.now() > until - 600) return;
+    const line = new SpeechSynthesisUtterance("두구두구두구두구");
+    line.lang = "ko-KR";
+    line.rate = rate;
+    rate = Math.min(rate + 0.2, 1.8);
+    line.onend = chant;
+    speaking = line;
+    speechSynthesis.speak(line);
+  };
+  chant();
+  setTimeout(stopSpeaking, DRUM_MS - 400);
 }
 
 $("mute").onclick = () => {
@@ -386,11 +415,13 @@ $("mute").onclick = () => {
 const DRUM_MS = 7000; // 뽑는 시간. CSS 애니메이션과 효과음도 이 값을 따른다.
 document.documentElement.style.setProperty("--draw", DRUM_MS + "ms");
 let names = [];
-let gifts = []; // gifts[i] = i번째 사람이 받은 선물 번호
+let gifts = []; // gifts[i] = i번째 사람이 받은 선물 번호. 아직 안 뽑았으면 비어 있다.
 let pool = []; // 아직 안 나온 번호
-let index = 0;
+let index = 0; // 지금 대상자
+let previous = null; // 주인을 잘못 골랐을 때 되돌아갈 앞 차례
+let readyText = "";
 let redrawn = false; // 자기 선물은 하나뿐이라 다시 뽑기는 한 사람당 한 번이면 된다.
-let swapped = -1; // 마지막 사람과 선물을 바꾼 앞사람
+let swapped = -1; // 마지막 사람과 선물을 바꾼 사람
 let state = "ready"; // ready → drawing → done
 
 function resultText() {
@@ -398,25 +429,31 @@ function resultText() {
   return swapped < 0 ? text : `${text} ${names[swapped]}님은 ${gifts[swapped]}번 선물로 바뀌었어요!`;
 }
 
+const waiting = () => names.map((_, i) => i).filter((i) => gifts[i] === undefined);
+
 function setState(next) {
   state = next;
+  const choosing = state === "done" && waiting().length > 0;
   $("stage").className = state;
   $("winner").textContent = state === "done" ? `${gifts[index]}번 선물` : "❓";
   $("hit").textContent = state === "done" ? "당첨! 🎉" : "";
-  $("drum").textContent = { ready: "선물 배달 준비 완료!", drawing: "두구두구두구두구…", done: resultText() }[state];
+  $("drum").textContent = { ready: readyText, drawing: "두구두구두구두구…", done: resultText() }[state];
   $("redraw").hidden = state !== "done" || redrawn;
   $("action").disabled = state === "drawing";
-  $("action").textContent = state === "done"
-    ? (index === names.length - 1 ? "전체 결과 보기" : "다음 사람")
-    : "두구두구 뽑기!";
+  $("action").textContent = state === "done" ? "전체 결과 보기" : "두구두구 뽑기!";
+  $("action").hidden = choosing;
+  $("owners").hidden = !choosing;
+  $("undo").hidden = state !== "ready" || !previous;
 }
 
 function startDrawing() {
+  setState("ready");
+  void $("stage").offsetWidth; // 하트 선까지 처음 모습으로 되돌린 뒤 장면을 시작한다.
   setState("drawing");
   stopCarol();
   stopSpeaking();
   playSound();
-  if (!muted && window.speechSynthesis) speechSynthesis.speak(new SpeechSynthesisUtterance(" ")); // 폰에서는 누른 순간에 한 번 말해 둬야 나중에 소리가 난다.
+  chantDrum();
   setTimeout(() => { $("drum").textContent = "과연… 몇 번 선물일까요?!"; }, DRUM_MS * 0.7);
   setTimeout(() => setState("done"), DRUM_MS);
   const text = resultText();
@@ -424,20 +461,49 @@ function startDrawing() {
 }
 
 function showPerson() {
+  $("who").textContent = names[index];
+  $("progress").textContent = `${names.length - waiting().length + (gifts[index] === undefined ? 1 : 0)} / ${names.length}`;
+  $("ownerList").replaceChildren(...names.flatMap((name, i) => {
+    if (i === index) return [];
+    const button = document.createElement("button");
+    button.textContent = name;
+    button.onclick = () => chooseOwner(i);
+    return [button];
+  }));
+}
+
+function startTurn(person, text) {
+  index = person;
   redrawn = false;
   swapped = -1;
-  $("who").textContent = names[index];
-  $("progress").textContent = `${index + 1} / ${names.length}`;
+  readyText = text;
+  showPerson();
   setState("ready");
 }
+
+// 선물 주인이 다음 대상자가 된다. 이미 뽑은 사람이면 안 뽑은 사람 중에서 무작위로 정한다.
+function chooseOwner(owner) {
+  previous = { index, redrawn, swapped };
+  if (gifts[owner] === undefined) {
+    startTurn(owner, `다음 대상자는 ${names[owner]}님!`);
+    return;
+  }
+  const left = waiting();
+  const person = left[secureRandomInt(left.length)];
+  startTurn(person, `${names[owner]}님은 이미 뽑았어요. 다음 대상자는 ${names[person]}님!`);
+}
+
+$("undo").onclick = () => {
+  ({ index, redrawn, swapped } = previous);
+  previous = null;
+  showPerson();
+  setState("done");
+};
 
 $("action").onclick = () => {
   if (state === "ready") {
     pickGift(gifts, pool, index, secureRandomInt);
     startDrawing();
-  } else if (index < names.length - 1) {
-    index++;
-    showPerson();
   } else {
     $("summary").replaceChildren(...names.map((who, i) => {
       const li = document.createElement("li");
