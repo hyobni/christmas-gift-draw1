@@ -249,8 +249,11 @@ $("start").onclick = () => {
   startTurn(0, "선물 배달 준비 완료!");
 };
 
-// 효과음은 파일 없이 브라우저에서 직접 만든다. start 시각(초)부터 걷기 → 넘어짐 → 당첨 순서이고, 북소리가 점점 빠르고 커진다.
+// 효과음은 파일 없이 브라우저에서 직접 만든다. start 시각(초)부터 드럼롤 → 넘어짐 → 심벌과 짜잔 순서.
 function scheduleSound(audio, start) {
+  const end = DRUM_MS / 1000;
+  const out = audio.createDynamicsCompressor(); // 소리가 겹쳐도 찢어지지 않게 눌러 준다.
+  out.connect(audio.destination);
   const note = (freq, at, length, type = "triangle", endFreq = freq, volume = 0.25) => {
     const osc = audio.createOscillator();
     const gain = audio.createGain();
@@ -260,22 +263,37 @@ function scheduleSound(audio, start) {
     gain.gain.setValueAtTime(0.0001, start + at);
     gain.gain.exponentialRampToValueAtTime(volume, start + at + 0.01);
     gain.gain.exponentialRampToValueAtTime(0.0001, start + at + length);
-    osc.connect(gain).connect(audio.destination);
+    osc.connect(gain).connect(out);
     osc.start(start + at);
     osc.stop(start + at + length);
   };
-  // 띠리리리 띠리 (두 번, 천천히)
-  const end = DRUM_MS / 1000;
-  [0, end * 0.3].forEach((base) => {
-    [[1047, 0], [1319, 0.1], [1568, 0.2], [1319, 0.3], [1568, 0.55], [2093, 0.67]]
-      .forEach(([freq, at]) => note(freq, base + at * 2, 0.2, "triangle", freq, 0.12));
-  });
-  // 두구두구: 간격은 0.45초 → 0.07초, 공개 직전 0.4초는 숨을 멈춘 듯 조용하다.
-  for (let at = 0; at < end - 0.4;) {
-    const t = at / (end - 0.4);
-    note(190, at, 0.12, "triangle", 80, 0.12 + 0.4 * t);
-    at += 0.45 - 0.38 * t;
+  // 북 가죽과 심벌의 "촤" 소리에 쓰는 잡음
+  const noise = audio.createBuffer(1, audio.sampleRate * 1.5, audio.sampleRate);
+  const samples = noise.getChannelData(0);
+  for (let i = 0; i < samples.length; i++) samples[i] = Math.random() * 2 - 1;
+  const hiss = (at, length, volume, type, freq) => {
+    const source = audio.createBufferSource();
+    const filter = audio.createBiquadFilter();
+    const gain = audio.createGain();
+    source.buffer = noise;
+    filter.type = type;
+    filter.frequency.value = freq;
+    gain.gain.setValueAtTime(volume, start + at);
+    gain.gain.exponentialRampToValueAtTime(0.0001, start + at + length);
+    source.connect(filter).connect(gain).connect(out);
+    source.start(start + at);
+    source.stop(start + at + length);
+  };
+  // 두구두구: 낮은 "두"와 높은 "구"를 번갈아 친다. 점점 빠르고 커지다가 공개 직전 0.3초는 조용하다.
+  for (let at = 0, hit = 0; at < end - 0.3; hit++) {
+    const t = at / (end - 0.3);
+    const volume = 0.12 + 0.5 * t * t;
+    const low = hit % 2 === 0;
+    note(low ? 170 : 230, at, 0.13, "sine", low ? 70 : 110, volume);
+    hiss(at, 0.06, volume * 0.5, "bandpass", 1800);
+    at += 0.12 - 0.065 * t;
   }
+  hiss(end, 1.4, 0.35, "highpass", 5000); // 공개 순간 심벌
   note(1400, end * 0.62, 0.8, "sine", 220); // 휘리릭 넘어짐
   [[1047, 0], [1319, 0.12], [1568, 0.24], [2093, 0.36]] // 짜잔
     .forEach(([freq, at]) => note(freq, end + at, at === 0.36 ? 0.7 : 0.18));
@@ -377,26 +395,6 @@ function stopSpeaking() {
   if (synth && (synth.speaking || synth.pending)) synth.cancel();
 }
 
-// 뽑는 동안 "두구두구두구두구"를 점점 빠르게 되풀이하고, 번호가 나오기 직전에 멈춘다.
-// 버튼을 누른 순간에 말을 시작해 두면 폰에서도 나중에 결과를 읽을 수 있다.
-function chantDrum() {
-  if (muted || !window.speechSynthesis) return;
-  const until = performance.now() + DRUM_MS - 400;
-  let rate = 1;
-  const chant = () => {
-    if (muted || performance.now() > until - 600) return;
-    const line = new SpeechSynthesisUtterance("두구두구두구두구");
-    line.lang = "ko-KR";
-    line.rate = rate;
-    rate = Math.min(rate + 0.2, 1.8);
-    line.onend = chant;
-    speaking = line;
-    speechSynthesis.speak(line);
-  };
-  chant();
-  setTimeout(stopSpeaking, DRUM_MS - 400);
-}
-
 $("mute").onclick = () => {
   muted = !muted;
   $("mute").textContent = muted ? "🔇 소리 꺼짐" : "🔊 소리 켜짐";
@@ -453,7 +451,7 @@ function startDrawing() {
   stopCarol();
   stopSpeaking();
   playSound();
-  chantDrum();
+  if (!muted && window.speechSynthesis) speechSynthesis.speak(new SpeechSynthesisUtterance(" ")); // 폰에서는 누른 순간에 한 번 말해 둬야 나중에 결과를 읽을 수 있다.
   setTimeout(() => { $("drum").textContent = "과연… 몇 번 선물일까요?!"; }, DRUM_MS * 0.7);
   setTimeout(() => setState("done"), DRUM_MS);
   const text = resultText();
